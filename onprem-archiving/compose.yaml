@@ -1,0 +1,114 @@
+name: ${COMPOSE_PROJECT_NAME:-mongodb-hot-cold-demo}
+
+x-mongo: &mongo
+  image: mongodb/mongodb-enterprise-server:8.0.17-ubi9
+  restart: unless-stopped
+  networks: [demo]
+  healthcheck:
+    interval: 5s
+    timeout: 4s
+    retries: 60
+    start_period: 10s
+
+services:
+  cfg:
+    <<: *mongo
+    command: ["mongod", "--configsvr", "--replSet", "rsConfig", "--bind_ip_all", "--port", "27019"]
+    volumes: [cfg-data:/data/db]
+    expose: ["27019"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "localhost", "--port", "27019", "--eval", "quit(db.runCommand({ping:1}).ok?0:2)"]
+
+  hot1:
+    <<: *mongo
+    command: ["mongod", "--shardsvr", "--replSet", "rsHot", "--bind_ip_all", "--port", "27018"]
+    volumes: [hot-data:/data/db]
+    expose: ["27018"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "localhost", "--port", "27018", "--eval", "quit(db.runCommand({ping:1}).ok?0:2)"]
+
+  cold1:
+    <<: *mongo
+    command: ["mongod", "--shardsvr", "--replSet", "rsCold", "--bind_ip_all", "--port", "27018"]
+    volumes: [cold-data:/data/db]
+    expose: ["27018"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "localhost", "--port", "27018", "--eval", "quit(db.runCommand({ping:1}).ok?0:2)"]
+
+  init:
+    image: mongodb/mongodb-enterprise-server:8.0.17-ubi9
+    restart: "no"
+    networks: [demo]
+    depends_on:
+      cfg: {condition: service_healthy}
+    volumes:
+      - ./scripts/init-cluster.sh:/scripts/init-cluster.sh:ro
+    entrypoint: ["bash", "/scripts/init-cluster.sh"]
+
+  mongos:
+    image: mongodb/mongodb-enterprise-server:8.0.17-ubi9
+    restart: unless-stopped
+    networks: [demo]
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: ["mongos", "--configdb", "rsConfig/cfg:27019", "--bind_ip_all", "--port", "27017"]
+    ports: ["127.0.0.1:${MONGOS_PORT:-27017}:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "localhost", "--eval", "quit(db.runCommand({ping:1}).ok?0:2)"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+      start_period: 10s
+
+  bootstrap:
+    build: .
+    restart: "no"
+    networks: [demo]
+    depends_on:
+      mongos: {condition: service_healthy}
+    environment:
+      MONGODB_URI: mongodb://mongos:27017/?directConnection=false
+      STATE_DIR: /state
+    volumes: [control-data:/state]
+    command: ["python", "-m", "archiver.cli", "bootstrap"]
+
+  web:
+    build: .
+    restart: unless-stopped
+    networks: [demo]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    environment:
+      MONGODB_URI: mongodb://mongos:27017/?directConnection=false
+      STATE_DIR: /state
+      MOVE_TIMEOUT_SECONDS: ${MOVE_TIMEOUT_SECONDS:-1800}
+    volumes: [control-data:/state]
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 60
+      start_period: 10s
+
+  tools:
+    build: .
+    profiles: [tools]
+    networks: [demo]
+    depends_on:
+      mongos: {condition: service_healthy}
+    environment:
+      MONGODB_URI: mongodb://mongos:27017/?directConnection=false
+      STATE_DIR: /state
+    volumes: [control-data:/state]
+    command: ["python", "-m", "archiver.cli", "status"]
+
+networks:
+  demo:
+    driver: bridge
+
+volumes:
+  cfg-data:
+  hot-data:
+  cold-data:
+  control-data:

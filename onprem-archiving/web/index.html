@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MongoDB Hot / Cold Archive</title>
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem('demo-theme') ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  </script>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <h2>Presentation steps</h2>
+    <p class="muted">Review a completed step or select the current step to continue.</p>
+    <nav id="steps" aria-label="Presentation steps"></nav>
+    <button id="prepare-all" class="secondary hidden">Prepare Steps 1–2 now</button>
+  </aside>
+  <main>
+    <header>
+      <div><h1>MongoDB Hot / Cold Archive</h1><p class="muted">Live local Enterprise Advanced demonstration</p></div>
+      <div class="header-actions">
+        <button id="theme-toggle" class="secondary" aria-label="Switch color theme"></button>
+        <button id="refresh" class="secondary">Refresh</button>
+      </div>
+    </header>
+    <section id="metrics" class="metrics"></section>
+    <div id="notice" role="status"></div>
+    <section id="review-view" class="hidden"></section>
+    <div id="demo-view">
+      <section class="tables">
+        <article id="hot-panel" class="card"></article>
+        <article id="cold-panel" class="card"></article>
+      </section>
+      <p id="distinct-summary" class="muted"></p>
+      <section id="action-panel" class="card action-card"></section>
+      <section class="toolbar card">
+        <button id="repeat" class="secondary">Repeat rotation</button>
+        <button id="verify-now" class="secondary">Verify integrity</button>
+      </section>
+      <section class="card query-card">
+        <h2>Query inspector</h2>
+        <div class="form-row">
+          <label>Customer<select id="customer"><option>C001</option><option>C002</option><option>All</option></select></label>
+          <label>Interval<select id="preset"><option>Last 72 hours</option><option>Historical only</option><option>Full history</option><option>Last 72 hours aggregation</option></select></label>
+          <label class="check"><input id="explain" type="checkbox"> Include read explain</label>
+          <button id="run-query">Run query</button>
+        </div>
+        <div id="query-output"></div>
+      </section>
+      <details class="card"><summary>Review steps — Previous run</summary><div id="history"></div></details>
+      <details class="card"><summary>Topology and limitations</summary><pre id="topology"></pre></details>
+    </div>
+  </main>
+  <dialog id="shard-modal" aria-labelledby="shard-modal-title">
+    <div class="modal-header">
+      <h2 id="shard-modal-title">Shard collections</h2>
+      <button id="close-shard-modal" class="icon-button" aria-label="Close shard collections">×</button>
+    </div>
+    <div id="shard-tree" class="tree" aria-live="polite"></div>
+  </dialog>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
